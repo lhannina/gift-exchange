@@ -27,11 +27,11 @@ python3 -m http.server 8000
 
 1. You add everyone's name on the Organizer tab.
 2. People open the link and type their name, like "Mom" or "Bob". The app forgives capital letters and small typos, and suggests close names ("Did you mean Bob Smith?"). Then it asks **"Are you Bob Smith?"**
-3. Tapping **Yes, that's me** claims the name. That phone or computer remembers them, so they never sign in again.
-4. Once a name is claimed, nobody else can take it. If someone tries, they're told to ask the organizer.
+3. Tapping **Yes, that's me** signs them in. That phone or computer remembers them. They can type their name on as many devices as they like (phone, tablet, laptop).
+4. Wrong name by accident? Tap **Not you? Switch person** at the bottom of the page.
 5. People see a simple "You're in! Waiting for everyone to join" screen. Only you see who has joined. You draw names whenever you're ready, and add late joiners afterward (see below).
 
-**Reset:** if someone gets a new phone, clears their browser, uses a different browser, or the wrong person grabbed their name, tap **Reset** next to them. They type their name again. Their wishlist and match stay.
+New phone or cleared browser? They just type their name again. Their wishlist, match and messages are all still there.
 
 ---
 
@@ -111,12 +111,12 @@ Then update the event name and date, add or remove people, and send the invite a
 
 ## Privacy and honest limits
 
-- Each person can read **only their own** match, locked to the device that claimed the name. Organizers can't read others' matches either.
+- A match can only be read on devices signed in with that name. Organizers can't read others' matches either.
 - The "can't get" rules are visible only to organizers.
 - Chats can only be read by the two people in them. Organizers can't read them. Redoing or cancelling the draw clears all messages.
 - There are no notifications. People see new messages (red badge) the next time they open the site.
 - Only organizers see who has joined. The app only shows other names as "Did you mean" suggestions. Someone technical with the link could read the full name list.
-- **Name-claiming is honor-system.** Someone who knows the link could claim another person's name first. The real person would see "already joined" and tell you, and you'd Reset it. Fine for family, not for strangers.
+- **Sign-in is honor-system.** Anyone with the link could type someone else's name and see their match and messages. Fine for family, not for strangers.
 - The draw runs in the organizer's browser. A technical organizer could inspect it at that moment. The app never shows the full list.
 
 ## Free plan limits
@@ -152,7 +152,6 @@ firebase.json          only needed for the Firebase CLI
 ## Troubleshooting
 
 - **"We couldn't find that name."** Check how you spelled it on the Organizer tab, and tell people what name you used for them.
-- **"Has already joined."** Tap Reset next to that person, then have them try again.
 - **Organizer tab missing.** The email must match exactly in `ADMIN_EMAILS` and `firestore.rules`.
 - **Messages won't send, "Something went wrong" on the Organizer tab, or the present won't stay opened (live site).** Re-publish the latest `firestore.rules`. Newer features need the newer rules.
 - **"Something went wrong" right away.** Anonymous sign-in isn't enabled, the rules weren't published, or your GitHub domain isn't in Authorized domains.

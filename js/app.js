@@ -56,10 +56,11 @@ async function boot() {
     if (await confirmBox('Sign out?', 'You can sign back in with your organizer email and password.', 'Sign out')) store.signOut();
   });
   // Organizer signed in on a device where they'd joined as a regular person.
+  $('#switch-person').addEventListener('click', () => renderLogin());
   $('#org-switch').addEventListener('click', async () => {
     const ok = await confirmBox(
       'Sign in as the organizer?',
-      `This device will stop being signed in as <strong>${esc(S.me?.name || '')}</strong>. If you're also playing, after you sign in go to Organizer, tap <strong>Reset</strong> next to your name, then tap <strong>This is me</strong>.`,
+      `This device will stop being signed in as <strong>${esc(S.me?.name || '')}</strong>. If you're also playing, after you sign in go to Organizer and tap <strong>This is me</strong> next to your name.`,
       'Continue',
     );
     if (ok) renderAdminLogin();
@@ -250,13 +251,7 @@ function renderLogin(prefill = '') {
   input.focus();
   $('#org-btn').addEventListener('click', renderAdminLogin);
 
-  const pick = (p) => {
-    if (p.claimedBy && p.claimedBy !== S.user.uid) {
-      out.innerHTML = `<div class="callout warn"><strong>${esc(p.name)} has already joined.</strong><p>If that's you and you're on a new phone or computer, ask the organizer to reset your name. Then come back and try again.</p></div>`;
-      return;
-    }
-    renderConfirm(p, input.value);
-  };
+  const pick = (p) => renderConfirm(p, input.value);
 
   $('#name-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -293,12 +288,12 @@ function renderConfirm(p, typed) {
     const btn = e.currentTarget;
     btn.disabled = true; btn.textContent = 'Joining…';
     try {
-      await store.claim(p.id, S.user.uid);
+      await store.claim(p.id, S.user.uid, !p.claimedBy);
       toast(`Welcome, ${firstName(p.name)}!`);
       await startSession(S.user);
     } catch (ex) {
       console.error(ex);
-      $('#claim-error').textContent = 'Someone already joined with that name. If that was not you, tell the organizer.';
+      $('#claim-error').textContent = 'Something went wrong. Please check your internet and try again.';
       btn.disabled = false; btn.textContent = "Yes, that's me";
     }
   });
@@ -933,17 +928,15 @@ async function renderAdmin() {
         <div><label for="p-name">Name</label><input id="p-name" placeholder="Example: Mom" autocapitalize="words"></div>
         <button class="btn btn-primary">${ICON.plus} Add person</button>
       </form>
-      ${!S.inExchange && people.some((p) => !p.claimedBy) ? '<p class="help">Playing too? Add your own name, then tap <strong>This is me</strong>.</p>' : ''}
+      ${!S.inExchange && people.length ? '<p class="help">Playing too? Add your own name, then tap <strong>This is me</strong>.</p>' : ''}
       <ul class="admin-list">${people.map((p) => `
         <li>${avatar(p)}<div class="grow"><strong>${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}</strong>${status(p)}</div>
           <span class="row-actions">
-            ${!S.inExchange && !p.claimedBy ? `<button class="btn btn-ghost small" data-me="${esc(p.id)}">This is me</button>` : ''}
+            ${!S.inExchange ? `<button class="btn btn-ghost small" data-me="${esc(p.id)}">This is me</button>` : ''}
             <button class="btn btn-ghost small" data-edit-person="${esc(p.id)}">Edit</button>
-            ${p.claimedBy ? `<button class="btn btn-ghost small" data-reset="${esc(p.id)}">Reset</button>` : ''}
             <button class="btn btn-ghost small danger-text" data-rm-person="${esc(p.id)}">Remove</button>
           </span></li>`).join('') || '<li class="muted">No one yet. Add your first person above.</li>'}
       </ul>
-      ${joined.length ? '<p class="help">Use <strong>Reset</strong> if someone got a new phone, cleared their browser, or the wrong person joined with their name.</p>' : ''}
     </section>
 
     <section class="panel">
@@ -1046,7 +1039,7 @@ async function renderAdmin() {
   $$('[data-me]').forEach((b) => b.addEventListener('click', async () => {
     const p = byId(b.dataset.me);
     if (!(await confirmBox(`Are you ${esc(p.name)}?`, 'This links your organizer account to this name so you can take part too.', "Yes, that's me"))) return;
-    await store.claim(p.id, S.user.uid);
+    await store.claim(p.id, S.user.uid, !p.claimedBy);
     await startSession(S.user);
     toast(`You're in, ${firstName(p.name)}!`);
   }));
@@ -1067,14 +1060,6 @@ async function renderAdmin() {
         } },
       ],
     });
-  }));
-  $$('[data-reset]').forEach((b) => b.addEventListener('click', async () => {
-    const p = byId(b.dataset.reset);
-    if (!(await confirmBox(`Reset ${esc(p.name)}?`, `${esc(firstName(p.name))} will need to type their name again on their phone or computer. Their wishlist stays${c.drawDone ? ', and so does their match' : ''}.`, 'Reset'))) return;
-    await store.unclaim(p);
-    if (p.id === S.me.id) return startSession(S.user);
-    toast(`${p.name} can join again now.`);
-    renderAdmin();
   }));
   $$('[data-rm-person]').forEach((b) => b.addEventListener('click', async () => {
     const p = byId(b.dataset.rmPerson);

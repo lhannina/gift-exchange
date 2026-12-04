@@ -53,10 +53,11 @@ async function createFirebaseStore() {
       const p = await getDoc(doc(db, 'participants', c.data().personId));
       return p.exists() ? { id: p.id, ...p.data() } : null;
     },
-    async claim(personId, uid) {
+    // Links this device to a name. Any number of devices can use the same name.
+    async claim(personId, uid, firstTime) {
       const b = writeBatch(db);
-      b.update(doc(db, 'participants', personId), { claimedBy: uid, claimedAt: Date.now() });
       b.set(doc(db, 'claims', uid), { personId });
+      if (firstTime) b.update(doc(db, 'participants', personId), { claimedBy: uid, claimedAt: Date.now() });
       await b.commit();
     },
     async unclaim(p) {
@@ -71,7 +72,8 @@ async function createFirebaseStore() {
       const b = writeBatch(db);
       b.delete(doc(db, 'participants', p.id));
       b.delete(doc(db, 'assignments', p.id));
-      if (p.claimedBy) b.delete(doc(db, 'claims', p.claimedBy));
+      const devices = await getDocs(query(collection(db, 'claims'), where('personId', '==', p.id)));
+      devices.docs.forEach((d) => b.delete(d.ref));
       await b.commit();
     },
 
@@ -180,16 +182,14 @@ async function createFirebaseStore() {
       for (const p of people) {
         ops.push((b) => b.delete(doc(db, 'assignments', p.id)));
         const upd = { revealed: false, inDraw: false, matchChanged: false };
-        if (rejoin) {
-          Object.assign(upd, { claimedBy: null, claimedAt: null });
-          if (p.claimedBy) ops.push((b) => b.delete(doc(db, 'claims', p.claimedBy)));
-        }
+        if (rejoin) Object.assign(upd, { claimedBy: null, claimedAt: null });
         ops.push((b) => b.update(doc(db, 'participants', p.id), upd));
         if (clearWishlists) {
           (await getDocs(collection(db, 'wishlists', p.id, 'items'))).docs.forEach((d) => ops.push((b) => b.delete(d.ref)));
         }
       }
       if (clearRules) (await getDocs(collection(db, 'rules'))).docs.forEach((d) => ops.push((b) => b.delete(d.ref)));
+      if (rejoin) (await getDocs(collection(db, 'claims'))).docs.forEach((d) => ops.push((b) => b.delete(d.ref)));
       ops.push((b) => b.set(doc(db, 'config', 'app'), { drawDone: false, drawnAt: null }, { merge: true }));
       for (let i = 0; i < ops.length; i += 400) { // Firestore batches max out at 500 writes
         const b = writeBatch(db);
@@ -285,11 +285,11 @@ function createDemoStore() {
     async saveConfig(data) { Object.assign(db.config, data); save(); },
     async listParticipants() { await tick(); return clone(Object.values(db.participants)).sort(byName); },
     async getMyPerson(uid) { await tick(); const id = db.claims[uid]; return id && db.participants[id] ? clone(db.participants[id]) : null; },
-    async claim(id, uid) {
+    async claim(id, uid, firstTime) {
       await wait(250);
       const p = db.participants[id];
-      if (!p || p.claimedBy || db.claims[uid]) throw { code: 'permission-denied' };
-      Object.assign(p, { claimedBy: uid, claimedAt: Date.now() });
+      if (!p) throw { code: 'permission-denied' };
+      if (firstTime || !p.claimedBy) Object.assign(p, { claimedBy: uid, claimedAt: Date.now() });
       db.claims[uid] = id;
       save();
     },
@@ -302,8 +302,7 @@ function createDemoStore() {
     async addParticipant(name) { const id = 'p' + Date.now(); db.participants[id] = { id, name, claimedBy: null, claimedAt: null, revealed: false }; save(); },
     async renameParticipant(p, name) { db.participants[p.id].name = name; save(); },
     async deleteParticipant(p) {
-      const x = db.participants[p.id];
-      if (x?.claimedBy) delete db.claims[x.claimedBy];
+      for (const [u, id] of Object.entries(db.claims)) if (id === p.id) delete db.claims[u];
       delete db.participants[p.id];
       delete db.assignments[p.id];
       save();
@@ -385,10 +384,11 @@ function createDemoStore() {
       db.assignments = {};
       for (const p of Object.values(db.participants)) {
         Object.assign(p, { revealed: false, inDraw: false, matchChanged: false });
-        if (rejoin) { if (p.claimedBy) delete db.claims[p.claimedBy]; p.claimedBy = null; p.claimedAt = null; }
+        if (rejoin) { p.claimedBy = null; p.claimedAt = null; }
       }
       if (clearWishlists) db.items = {};
       if (clearRules) db.rules = {};
+      if (rejoin) db.claims = {};
       Object.assign(db.config, { drawDone: false, drawnAt: null });
       save();
     },

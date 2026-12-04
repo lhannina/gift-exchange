@@ -6,7 +6,7 @@ service cloud.firestore {
 
     // >>> Put your organizer email(s) here, lowercase. Must match js/firebase-config.js <<<
     function isAdmin() {
-      return request.auth != null && request.auth.token.email in ['lsfdurian@gmail.com'];
+      return request.auth != null && request.auth.token.email in ['you@example.com'];
     }
 
     function signedIn() { return request.auth != null; }
@@ -27,26 +27,23 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
-        // Claiming a name: only if nobody has it yet, and this device hasn't claimed another name.
+        // Joining: marks the name as joined. Any device that typed this name can do it.
         || (signedIn()
-            && resource.data.get('claimedBy', null) == null
+            && getAfter(claimPath()).data.personId == pid
             && request.resource.data.claimedBy == uid()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedBy', 'claimedAt'])
-            && !exists(claimPath())
-            && existsAfter(claimPath()))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedBy', 'claimedAt']))
         // Marking your own present as opened.
-        || (signedIn()
-            && resource.data.get('claimedBy', null) == uid()
+        || (hasClaim() && myPersonId() == pid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revealed', 'matchChanged']));
     }
 
-    // Which name each device claimed. Written together with the claim above.
+    // Which name each device is using. Many devices can use the same name, and a device can switch names.
     match /claims/{u} {
       allow get: if signedIn() && u == uid();
-      allow create: if signedIn() && u == uid()
+      allow create, update: if signedIn() && u == uid()
         && request.resource.data.keys().hasOnly(['personId'])
-        && getAfter(/databases/$(database)/documents/participants/$(request.resource.data.personId)).data.claimedBy == uid();
-      allow delete: if isAdmin();
+        && exists(/databases/$(database)/documents/participants/$(request.resource.data.personId));
+      allow list, delete: if isAdmin();
     }
 
     // Scrambled codes of past pairs, for "don't repeat last year". Organizers only.
@@ -91,8 +88,7 @@ service cloud.firestore {
 
     // Matches: only the person who claimed that name can read it. Not even organizers.
     match /assignments/{pid} {
-      allow get: if signedIn()
-        && get(/databases/$(database)/documents/participants/$(pid)).data.get('claimedBy', null) == uid();
+      allow get: if hasClaim() && myPersonId() == pid;
       allow create, update, delete: if isAdmin();
     }
   }
